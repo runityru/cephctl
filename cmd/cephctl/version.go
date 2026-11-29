@@ -8,7 +8,9 @@ import (
 )
 
 // appVersion and buildTimestamp are overridden at build time via ldflags:
-//   -X main.appVersion={{.Version}} -X main.buildTimestamp={{.Date}}
+//
+//	-X main.appVersion={{.Version}} -X main.buildTimestamp={{.Date}}
+//
 // see .goreleaser.yaml.
 var (
 	appVersion     = "n/a (dev build)"
