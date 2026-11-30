@@ -7,12 +7,21 @@
 Small utility to control Ceph cluster configuration just like any other declarative
 configuration
 
+## Documentation
+
+- [SPEC.md](SPEC.md) — functional and architectural specification (declarative
+  formats, CLI, health checks, testing strategy, security model, roadmap)
+- [AGENTS.md](AGENTS.md) — development conventions and guidance for
+  contributors and AI agents (change-safety workflow, two-agent review rule,
+  build/test/lint gate, Go style)
+- [SECURITY.md](SECURITY.md) — security policy and vulnerability reporting
+
 ## Main features
 
-* Easy-to-use healthcheck which may contain checks against status & configuration
+- Easy-to-use healthcheck which may contain checks against status & configuration
   and indicate some some not trivial issues
-* Declarative configuration support which is apply only if needed
-* Diff configuration: check what the difference between currently running configuration
+- Declarative configuration support which is apply only if needed
+- Diff configuration: check what the difference between currently running configuration
   and desired or migrated from other cluster
 
 ## Usage
@@ -66,6 +75,29 @@ Cephctl uses native Ceph CLIs to work with cluster configuration so it's require
 to have Ceph binaries w/ configured `ceph.conf`. Alternatively it's possible
 to adjust `ceph` binary path to access ceph in container and/or remote machine.
 
+## Security
+
+cephctl executes the native `ceph` binary on your behalf, and the
+`--ceph-binary` value (or `CEPHCTL_CEPH_BINARY`) is passed to a shell as-is.
+This means:
+
+- cephctl runs with the privileges of the invoking user / remote SSH user, and
+  anyone who controls `--ceph-binary` / `CEPHCTL_CEPH_BINARY` can execute
+  arbitrary shell commands on the host. This is a **documented design decision**,
+  not a sandbox — treat it as a privileged input.
+- `apply` changes **cluster-wide** configuration (full/nearfull/backfillfull
+  ratios, `require_min_compat_client`, `allow_crimson`) and requires admin-level
+  credentials (`client.admin`). **Misconfiguration can cause data unavailability
+  or cluster-wide disruption.** Always review `diff` output before `apply`.
+- Run from a dedicated, least-privileged admin account/keyring; do not run as
+  `root` unnecessarily; reserve full admin for `apply`.
+- Debug/trace modes log full command lines and JSON output, and `diff` prints
+  config values in plaintext — do not place secrets in ceph config values and
+  keep debug/trace off in production.
+
+See [SECURITY.md](SECURITY.md) for the supported-versions policy and how to
+report a vulnerability.
+
 ## Declarative configuration format
 
 cephctl uses a declarative YAML specification to describe the desired Ceph cluster
@@ -74,8 +106,8 @@ by `---`.
 
 Each document has two mandatory fields:
 
-* `kind` — defines the type of configuration section (see below)
-* `spec` — the actual configuration payload
+- `kind` — defines the type of configuration section (see below)
+- `spec` — the actual configuration payload
 
 ### kind: CephConfig
 
@@ -89,10 +121,10 @@ spec:
     <key>: "<value>"
 ```
 
-* **section** — any valid Ceph configuration section (e.g., `global`, `mon`,
+- **section** — any valid Ceph configuration section (e.g., `global`, `mon`,
   `osd`, `client.radosgw`, `mgr`, etc.)
-* **key** — any valid Ceph configuration parameter within that section
-* **value** — the value as a string (YAML strings, quoted or unquoted)
+- **key** — any valid Ceph configuration parameter within that section
+- **value** — the value as a string (YAML strings, quoted or unquoted)
 
 Example:
 
@@ -196,24 +228,24 @@ cephctl healthcheck
 
 ## Roadmap
 
-* [x] v0.0.0
-  * [x] Apply declarative configuration for `ceph config`
-  * [x] Dump cluster configuration to CephConfig specification
-  * [x] Diff configuration against running configuration for `ceph config`
-  * [x] Perform healthcheck based on current cluster status
-  * [x] Add healthchecks based on current cluster configuration
-* [x] v0.1.0
-  * [x] Additional healthchecks based on hardware status
-  * [x] FreeBSD support in builds
-  * [x] Remote Ceph cluster access via SSH
-* [x] v0.2.0
-  * [x] Apply/Dump declarative configuration for `ceph osd set-*` stuff
-* [ ] v0.3.0
-  * [ ] Apply/Dump declarative configuration for Ceph Object Gateway (rgw)
-* [ ] v0.4.0
-  * [ ] Apply/Dump declarative configuration for Pools
-* [ ] v0.5.0
-  * [ ] Live balancing PGs across OSDs
+- [x] v0.0.0
+  - [x] Apply declarative configuration for `ceph config`
+  - [x] Dump cluster configuration to CephConfig specification
+  - [x] Diff configuration against running configuration for `ceph config`
+  - [x] Perform healthcheck based on current cluster status
+  - [x] Add healthchecks based on current cluster configuration
+- [x] v0.1.0
+  - [x] Additional healthchecks based on hardware status
+  - [x] FreeBSD support in builds
+  - [x] Remote Ceph cluster access via SSH
+- [x] v0.2.0
+  - [x] Apply/Dump declarative configuration for `ceph osd set-*` stuff
+- [ ] v0.3.0
+  - [ ] Apply/Dump declarative configuration for Ceph Object Gateway (rgw)
+- [ ] v0.4.0
+  - [ ] Apply/Dump declarative configuration for Pools
+- [ ] v0.5.0
+  - [ ] Live balancing PGs across OSDs
 
 ## Ceph compatibility
 
@@ -243,10 +275,10 @@ Pre-compiled binaries are available on per-release basis and provided on
 [GitHub Releases page](https://github.com/runityru/cephctl/releases). Automatically
 generated changelog is available for each release. And binaries are available for:
 
-* FreeBSD (amd64v1, amd64v2, amd64v3, arm64)
-* Linux (amd64v1, amd64v2, amd64v3, arm64)
-* macOS (amd64v1, amd64v2, amd64v3, arm64)
-* Windows (amd64v1, amd64v2, amd64v3, arm64)
+- FreeBSD (amd64v1, amd64v2, amd64v3, arm64)
+- Linux (amd64v1, amd64v2, amd64v3, arm64)
+- macOS (amd64v1, amd64v2, amd64v3, arm64)
+- Windows (amd64v1, amd64v2, amd64v3, arm64)
 
 Any of them could be used on end-user machine to interact with Ceph
 via SSH just like the following way:
@@ -309,16 +341,19 @@ go build -v -ldflags="-X 'main.appVersion=$(git rev-parse --short HEAD) (trunk b
 
 cephctl is an open source project so you have the following ways to contribute:
 
-* Documentation
-* Fill issues
-* Fix bugs
-* Suggest/implement new features
-* Or any other way, if you have any doubts please fill free to [open discussion](https://github.com/runityru/cephctl/discussions)
+- Documentation
+- Fill issues
+- Fix bugs
+- Suggest/implement new features
+- Or any other way, if you have any doubts please fill free to [open discussion](https://github.com/runityru/cephctl/discussions)
 
 ### Something about guidelines for the code
 
-There's no actually a particular guidelines for the code but there are some
-common rules about it based on TDD, DDD and SOLID, the list could be extended:
+The repository does not enforce a single style-guide document, but there are
+common rules based on TDD, DDD and SOLID. **Contributors and AI agents should
+follow [AGENTS.md](AGENTS.md)**, which details the change-safety workflow, the
+two-agent review rule for production logic, the build/test/lint gate, and Go
+style conventions. The key rules:
 
 #### Split layers of abstraction
 
@@ -328,7 +363,9 @@ DTO models from business logic models and so on.
 #### Write unit tests
 
 Since we gonna have amount of packages we can easily write tests, please don't
-ignore such ability.
+ignore such ability. Every package already ships a `*_test.go`; new code must
+follow the same pattern. Tests should cover error branches too, not just happy
+paths.
 
 #### Isolate tests
 
@@ -339,6 +376,29 @@ environment (on a new developer machine for instance).
 
 So all the tests in cephctl are isolated:
 
-* code running any commands runs scripts in tests emulating the expected behavior
-* command output payload is gathered from real installations
-* the only thing you need to run tests is go compiler
+- code running any commands runs scripts in tests emulating the expected behavior
+- command output payload is gathered from real installations
+- the only thing you need to run tests is go compiler
+
+There are two distinct isolation mechanisms, so don't over-mock or under-mock:
+(1) bash scripts under `ceph/testdata/` emulate the Ceph CLI at the `ceph`
+package boundary — some assert the exact expected argv, others emit real
+payloads; (2) `testify/mock` interface mocks (`ceph.Mock`, `differ.Mock`,
+`service.Mock`, `printer.Mock`) substitute the _next layer down_ at
+cross-package boundaries. Rule of thumb: _real implementation for pure
+logic/parsing; mock only the boundary._
+
+To verify a change locally, run:
+
+```shell
+go test ./...      # or: make test
+```
+
+and finish with the local quality gate: `make lint`, `make vet`, `make
+fmt-check` (CI runs `test`, `lint`, and `build`). Fixtures live under
+`<pkg>/testdata/` (bash mocks in `ceph/testdata/`, real report/status payloads
+in `ceph/models/testdata/report_samples/`, spec files in `commands/*/testdata/`)
+and mocks beside their interface (`*/mock.go`) — reuse them instead of
+recreating. When Ceph output changes, capture new payloads from a live
+install (tested against 18.2 Reef / 19.2 Squid) and save them under
+`testdata/`.
