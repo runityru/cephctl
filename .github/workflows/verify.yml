@@ -35,10 +35,21 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: '1.26.x'
-      - name: Install dependencies
-        run: go mod download
-      - name: Test with the Go CLI
-        run: go test ./...
+      - name: Test
+        run: make test
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.x'
+      - name: Install golangci-lint
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+      - name: Lint
+        run: make lint
 
   build:
     runs-on: ubuntu-latest
@@ -48,13 +59,11 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: '1.26.x'
-      - name: Install dependencies
-        run: go mod download
-      - name: Build project against .goreleaser.yaml
+      - name: Install GoReleaser
         uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
           version: '~> v2'
-          args: build --snapshot
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          install-only: true
+      - name: Build (all platforms)
+        run: make build
