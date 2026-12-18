@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	docker "github.com/teran/go-docker-testsuite"
+	cephapp "github.com/teran/go-docker-testsuite/applications/ceph"
 
 	"github.com/runityru/cephctl/ceph/config/spec/cephosdconfig"
 	applyCmd "github.com/runityru/cephctl/commands/apply"
@@ -160,7 +160,7 @@ func testAllowCrimsonToggle(t *testing.T, svc service.Service) {
 // against the raw osdmap.require_min_compat_client ground truth from
 // `ceph report`. This is red on the buggy code, which reads min_compat_client
 // instead of require_min_compat_client.
-func testRequireMinCompatClientReadback(t *testing.T, v cephVersion, svc service.Service, c docker.Container) {
+func testRequireMinCompatClientReadback(t *testing.T, v cephVersion, svc service.Service, app cephapp.Ceph) {
 	t.Helper()
 	r := require.New(t)
 	ctx := context.Background()
@@ -191,7 +191,7 @@ func testRequireMinCompatClientReadback(t *testing.T, v cephVersion, svc service
 	// Cross-check against raw cluster state: DumpOSDConfig().RequireMinCompatClient
 	// must equal the ground-truth osdmap.require_min_compat_client, not the
 	// min_compat_client value the buggy code reads.
-	raw := rawRequireMinCompatClient(t, c)
+	raw := rawRequireMinCompatClient(t, app)
 	r.Equalf(
 		raw,
 		dump.RequireMinCompatClient,
@@ -203,15 +203,16 @@ func testRequireMinCompatClientReadback(t *testing.T, v cephVersion, svc service
 	r.Empty(changes)
 }
 
-// rawRequireMinCompatClient runs `ceph report --format=json` inside the
-// container and returns the ground-truth osdmap.require_min_compat_client.
-func rawRequireMinCompatClient(t *testing.T, c docker.Container) string {
+// rawRequireMinCompatClient runs `ceph report --format=json` inside the app's
+// container (via ExecCeph) and returns the ground-truth
+// osdmap.require_min_compat_client.
+func rawRequireMinCompatClient(t *testing.T, app cephapp.Ceph) string {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	res, err := c.Exec(ctx, []string{"ceph", "report", "--format=json"})
+	res, err := app.ExecCeph(ctx, "report", "--format=json")
 	require.NoError(t, err, "error executing ceph report")
 	require.Equal(t, 0, res.ExitCode, "ceph report failed: %s", res.Stderr)
 

@@ -12,23 +12,26 @@ import (
 
 	"github.com/pkg/errors"
 	docker "github.com/teran/go-docker-testsuite"
+	cephapp "github.com/teran/go-docker-testsuite/applications/ceph"
 
 	"github.com/runityru/cephctl/ceph"
 	"github.com/runityru/cephctl/differ"
 	"github.com/runityru/cephctl/service"
 )
 
-// clusterHarness bundles the in-process service and the underlying container.
-// Most tests only need the service; some need the container to inspect raw
-// cluster state (e.g. `ceph report`) in addition to the service-level API.
+// clusterHarness bundles the in-process service and the underlying ceph
+// application container. Most tests only need the service; some need the app
+// to inspect raw cluster state (e.g. `ceph report`) in addition to the
+// service-level API.
 type clusterHarness struct {
+	app cephapp.Ceph
 	svc service.Service
-	c   docker.Container
 }
 
-// TestCephCluster is the top-level e2e test. It starts one ceph-aio container
-// per release in versions and runs the whole functional suite against each,
-// sequentially. Each container is cleaned up when its version subtest ends.
+// TestCephCluster is the top-level e2e test. It starts one ceph application
+// container per release in versions and runs the whole functional suite against
+// each, sequentially. Each container is cleaned up automatically when its
+// version subtest ends (t.Cleanup registered by applications/ceph).
 //
 // The suite requires a local Docker daemon and the "docker" CLI in PATH: the
 // in-process service shells out to `docker exec <cid> ceph`. When Docker is
@@ -55,7 +58,7 @@ func TestCephCluster(t *testing.T) {
 				testAllowCrimsonToggle(t, svc)
 			})
 			t.Run("RequireMinCompatClientReadback", func(t *testing.T) {
-				testRequireMinCompatClientReadback(t, v, svc, h.c)
+				testRequireMinCompatClientReadback(t, v, svc, h.app)
 			})
 			t.Run("Convergence", func(t *testing.T) {
 				testConvergence(t, svc)
@@ -109,10 +112,15 @@ func handleDockerUnavailable(t *testing.T, err error) {
 	t.Skipf("docker unavailable, skipping e2e: %v", err)
 }
 
-// startCluster starts a ceph-aio container for the given version, waits for the
-// cluster to become healthy and returns a clusterHarness (in-process
-// service.Service bound to it plus the underlying container). It returns nil
-// (having already skipped/failed) when the container cannot be started.
+// startCluster starts a ceph application container (via applications/ceph) for
+// the given version, waits for the cluster to become healthy and returns a
+// clusterHarness (in-process service.Service bound to it plus the app). It
+// returns nil (having already skipped/failed) when the container cannot be
+// started.
+//
+// applications/ceph binds the container to t (auto-cleanup via t.Cleanup) and
+// sets up the image's env/ports itself — no manual port bindings here, so the
+// nil portBindings panic of the hand-rolled harness is gone.
 func startCluster(t *testing.T, v cephVersion) *clusterHarness {
 	t.Helper()
 
@@ -121,55 +129,38 @@ func startCluster(t *testing.T, v cephVersion) *clusterHarness {
 		image = e
 	}
 
-	env := docker.NewEnvironment().
-		// Avoid HEALTH_WARN from monitor disk space warnings so the cluster
-		// reaches HEALTH_OK on the small file-backed OSDs.
-		StringVar("DISABLE_MON_DISK_WARNINGS", "true")
-
-	c, err := docker.NewContainerWithT(
-		t,
-		"cephctl-e2e-"+v.Release,
-		image,
-		nil, // image default entrypoint
-		env,
-		docker.NewPortBindings(), // no port bindings required (in-process via docker exec); must be non-nil
-		docker.WithMemoryLimit(4*1024*1024*1024), // 4 GiB
-		docker.WithCPUs(2),
-		docker.WithUlimit("nofile", 65535, 65535),
-	)
-	if err != nil {
-		handleDockerUnavailable(t, err)
-		return nil
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
-	if err := c.Run(ctx); err != nil {
-		handleDockerUnavailable(t, errors.Wrap(err, "error starting ceph container (image pull / docker)"))
+	app, err := cephapp.NewWithImageT(t, ctx, image)
+	if err != nil {
+		handleDockerUnavailable(t, errors.Wrap(err, "error starting ceph application container"))
 		return nil
 	}
 
-	waitForHealthyCluster(t, c)
+	// applications/ceph waits for RGW readiness (SUCCESS log line + S3 probe).
+	// That does not guarantee the cluster is fully HEALTH_OK with settled PGs,
+	// so poll ceph status until HEALTH_OK + all PGs active+clean.
+	waitForClusterReady(t, app)
 
 	return &clusterHarness{
+		app: app,
 		svc: service.New(
-			ceph.New("docker exec "+c.ID()+" ceph"),
+			ceph.New("docker exec "+app.Container().ID()+" ceph"),
 			differ.New(),
 		),
-		c: c,
 	}
 }
 
-// waitForHealthyCluster polls `ceph status --format=json` until the cluster
-// reports HEALTH_OK with all PGs active+clean, or the deadline elapses.
-func waitForHealthyCluster(t *testing.T, c docker.Container) {
+// waitForClusterReady polls `ceph status --format=json` (via the app) until the
+// cluster reports HEALTH_OK with all PGs active+clean, or the deadline elapses.
+func waitForClusterReady(t *testing.T, app cephapp.Ceph) {
 	t.Helper()
 
 	deadline := time.Now().Add(5 * time.Minute)
 	for time.Now().Before(deadline) {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		res, err := c.Exec(ctx, []string{"ceph", "status", "--format=json"})
+		res, err := app.ExecCeph(ctx, "status", "--format=json")
 		cancel()
 
 		if err == nil && res.ExitCode == 0 {
@@ -185,7 +176,7 @@ func waitForHealthyCluster(t *testing.T, c docker.Container) {
 			if json.Unmarshal(res.Stdout, &st) == nil {
 				activeClean := st.PgMap.NumPgsByState["active+clean"]
 				if st.Health.Status == "HEALTH_OK" && st.PgMap.NumPgs > 0 && activeClean == st.PgMap.NumPgs {
-					t.Logf("ceph cluster healthy (status=%s, pgs=%d active+clean)", st.Health.Status, st.PgMap.NumPgs)
+					t.Logf("ceph cluster ready (status=%s, pgs=%d active+clean)", st.Health.Status, st.PgMap.NumPgs)
 					return
 				}
 			}
