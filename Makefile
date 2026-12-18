@@ -8,7 +8,7 @@
 # Usage: make <target>
 # Run `make help` to list all targets.
 
-.PHONY: help build test vet lint fmt fmt-check run clean
+.PHONY: help build test vet lint fmt fmt-check e2e run clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -21,6 +21,9 @@ test: ## Run all tests
 
 vet: ## Run go vet
 	go vet ./...
+
+e2e: ## Run end-to-end tests against real Ceph in Docker (requires docker + e2e build tag)
+	go test -tags e2e -count=1 ./e2e/...
 
 lint: ## Run golangci-lint
 	golangci-lint run ./...

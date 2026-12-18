@@ -252,6 +252,54 @@ cephctl healthcheck
 All of the changes are tested against Ceph 18.2 (Reef) and 19.2 (Squid), previous
 versions are not tested and not guaranteed to work.
 
+## End-to-end tests
+
+The repository ships an end-to-end test suite (`e2e/`) that runs `cephctl` logic
+against a **real Ceph cluster started in a Docker container**, rather than the
+emulated `ceph` scripts used by the isolated unit tests. This is what proves
+the tool works against genuine cluster state (and catches bugs the mocks can't).
+
+The suite uses an **in-process** approach: it does **not** exec the `cephctl`
+binary. Each test builds a `service.Service` over
+`ceph.New("docker exec <cid> ceph")` and drives it directly, plus the
+`commands/apply` and `commands/diff` presentation layer. Containers are managed
+through [`github.com/teran/go-docker-testsuite`](https://github.com/teran/go-docker-testsuite).
+
+### Prerequisites
+
+- **Docker** — a reachable daemon and the `docker` CLI in `PATH` (the in-process
+  service shells out to `docker exec <cid> ceph`). When Docker is unavailable
+  the suite skips locally and fails under CI.
+- **Go ≥ 1.27.5** — the module's `go` directive (raised for the e2e harness).
+
+### Running
+
+```shell
+make e2e   # go test -tags e2e -count=1 ./e2e/...
+```
+
+The `e2e` build tag keeps the suite out of `go test ./...` / `make test`, so the
+isolated unit tests are never affected.
+
+### Which Ceph versions are covered
+
+The matrix of Ceph releases under test is defined centrally in
+[`e2e/versions.go`](e2e/versions.go) — a `versions` slice of
+`cephVersion{Release, Version, Image, DivergentRequireMinCompat}`. One container
+is started per entry and the full suite runs against it. It currently covers
+**Reef 18.2.8**.
+
+### Extending the matrix
+
+To add a Ceph release, add one entry to the `versions` slice in
+`e2e/versions.go` (release codename, exact version, container image, and a
+`DivergentRequireMinCompat` value for the §11.2 read-back tests). The container
+image can be overridden without editing code via the `CEPHCTL_E2E_IMAGE`
+environment variable (e.g. to pin an immutable dated tag in CI).
+
+> A CI job that runs `make e2e` is planned but not yet added; run the suite
+> locally (or on any runner with a Docker daemon) for now.
+
 ## Interface compatibility disclaimer
 
 If you gonna use cephctl as a library for your purposes please feel free to
