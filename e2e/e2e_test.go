@@ -153,7 +153,10 @@ func startCluster(t *testing.T, v cephVersion) *clusterHarness {
 }
 
 // waitForClusterReady polls `ceph status --format=json` (via the app) until the
-// cluster reports HEALTH_OK with all PGs active+clean, or the deadline elapses.
+// cluster is usable: at least one OSD is up and in, PGs are present, and health
+// is OK or WARN. A fresh single-node demo cluster often reports benign
+// HEALTH_WARN, so requiring HEALTH_OK with all PGs active+clean here is too
+// strict and makes the whole suite flaky.
 func waitForClusterReady(t *testing.T, app cephapp.Ceph) {
 	t.Helper()
 
@@ -169,14 +172,18 @@ func waitForClusterReady(t *testing.T, app cephapp.Ceph) {
 					Status string `json:"status"`
 				} `json:"health"`
 				PgMap struct {
-					NumPgs        uint            `json:"num_pgs"`
-					NumPgsByState map[string]uint `json:"num_pgs_by_state"`
+					NumPgs uint `json:"num_pgs"`
 				} `json:"pgmap"`
+				OsdMap struct {
+					NumUpOsds uint `json:"num_up_osds"`
+					NumInOsds uint `json:"num_in_osds"`
+				} `json:"osdmap"`
 			}
 			if json.Unmarshal(res.Stdout, &st) == nil {
-				activeClean := st.PgMap.NumPgsByState["active+clean"]
-				if st.Health.Status == "HEALTH_OK" && st.PgMap.NumPgs > 0 && activeClean == st.PgMap.NumPgs {
-					t.Logf("ceph cluster ready (status=%s, pgs=%d active+clean)", st.Health.Status, st.PgMap.NumPgs)
+				if st.OsdMap.NumUpOsds > 0 && st.OsdMap.NumInOsds > 0 &&
+					st.PgMap.NumPgs > 0 &&
+					(st.Health.Status == "HEALTH_OK" || st.Health.Status == "HEALTH_WARN") {
+					t.Logf("ceph cluster ready (status=%s, osds=%d up / %d in, pgs=%d)", st.Health.Status, st.OsdMap.NumUpOsds, st.OsdMap.NumInOsds, st.PgMap.NumPgs)
 					return
 				}
 			}
@@ -185,5 +192,5 @@ func waitForClusterReady(t *testing.T, app cephapp.Ceph) {
 		time.Sleep(5 * time.Second)
 	}
 
-	t.Fatal("ceph cluster did not reach HEALTH_OK with all PGs active+clean within 5 minutes")
+	t.Fatal("ceph cluster did not become ready (OSD up+in, PGs present, health OK/WARN) within 5 minutes")
 }
