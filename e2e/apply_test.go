@@ -124,16 +124,26 @@ func testApplyCephOSDConfig(t *testing.T, v cephVersion, svc service.Service) {
 	r.Empty(changes)
 }
 
-// T3: allow_crimson toggle (§11.1).
+// T3: allow_crimson enable (one-way, irreversible).
 //
-// NOTE: on the current code applying allow_crimson=true may fail (red-first);
-// this test documents the target behavior and should go green once the
-// underlying allow_crimson handling is fixed.
-func testAllowCrimsonToggle(t *testing.T, svc service.Service) {
+// allow_crimson is an experimental, one-way OSDMap flag: enabling it requires
+// turning on the experimental feature first, and there is no CLI command to
+// disable it. So this test only enables and verifies the flag. Because the
+// change is permanent, it runs AFTER the healthcheck (which asserts
+// ALLOW_CRIMSON == GOOD/false) — the cluster is torn down afterwards.
+func testAllowCrimsonEnable(t *testing.T, app cephapp.Ceph, svc service.Service) {
 	t.Helper()
 	r := require.New(t)
 	ctx := context.Background()
 
+	// 1. Enable the experimental feature required by set-allow-crimson
+	//    (a setup step, done directly via ceph rather than cephctl reconcile).
+	res, err := app.ExecCeph(ctx, "config", "set", "global",
+		"enable_experimental_unrecoverable_data_corrupting_features", "crimson")
+	r.NoError(err)
+	r.Zerof(res.ExitCode, "ceph config set experimental feature failed: %s", res.Stderr)
+
+	// 2. Enable allow_crimson (derive from current dump to avoid touching ratios).
 	base, err := svc.DumpOSDConfig(ctx)
 	r.NoError(err)
 
@@ -141,17 +151,10 @@ func testAllowCrimsonToggle(t *testing.T, svc service.Service) {
 	on.AllowCrimson = true
 	r.NoError(svc.ApplyCephOSDConfig(ctx, on))
 
+	// 3. Verify the flag is set.
 	dump, err := svc.DumpOSDConfig(ctx)
 	r.NoError(err)
-	r.True(dump.AllowCrimson, "allow_crimson should read back as true after apply")
-
-	off := base
-	off.AllowCrimson = false
-	r.NoError(svc.ApplyCephOSDConfig(ctx, off))
-
-	dump, err = svc.DumpOSDConfig(ctx)
-	r.NoError(err)
-	r.False(dump.AllowCrimson, "allow_crimson should read back as false after disabling")
+	r.True(dump.AllowCrimson, "allow_crimson should read back as true after enabling")
 }
 
 // T4: require_min_compat_client read-back (§11.2).

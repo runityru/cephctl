@@ -30,14 +30,6 @@ func TestApplyCephOSDConfigOption(t *testing.T) {
 	r.NoError(err)
 }
 
-func TestApplyCephOSDConfigOptionAllowCrimsonFalse(t *testing.T) {
-	r := require.New(t)
-
-	c := New("testdata/ceph_mock_ApplyCephOSDConfigOption")
-	err := c.ApplyCephOSDConfigOption(context.Background(), "allow_crimson", "false")
-	r.NoError(err)
-}
-
 func TestApplyCephOSDConfigOptionInvalidKey(t *testing.T) {
 	r := require.New(t)
 

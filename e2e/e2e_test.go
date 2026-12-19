@@ -54,9 +54,6 @@ func TestCephCluster(t *testing.T) {
 			t.Run("ApplyCephOSDConfig", func(t *testing.T) {
 				testApplyCephOSDConfig(t, v, svc)
 			})
-			t.Run("AllowCrimsonToggle", func(t *testing.T) {
-				testAllowCrimsonToggle(t, svc)
-			})
 			t.Run("RequireMinCompatClientReadback", func(t *testing.T) {
 				testRequireMinCompatClientReadback(t, v, svc, h.app)
 			})
@@ -71,6 +68,11 @@ func TestCephCluster(t *testing.T) {
 			})
 			t.Run("Healthcheck", func(t *testing.T) {
 				testHealthcheck(t, svc)
+			})
+			// allow_crimson is a one-way, irreversible OSDMap flag; run last,
+			// after the healthcheck (which asserts ALLOW_CRIMSON == GOOD/false).
+			t.Run("AllowCrimsonEnable", func(t *testing.T) {
+				testAllowCrimsonEnable(t, h.app, svc)
 			})
 		})
 	}

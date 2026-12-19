@@ -2,8 +2,4 @@
 
 set -euo pipefail
 
-case "${@}" in
-  "osd set-allow-crimson true --yes-i-really-mean-it") ;;
-  "osd set-allow-crimson false --yes-i-really-mean-it") ;;
-  *) exit 1 ;;
-esac
+[[ "${@}" == "osd set-allow-crimson --yes-i-really-mean-it" ]] || exit 1
