@@ -297,8 +297,10 @@ To add a Ceph release, add one entry to the `versions` slice in
 image can be overridden without editing code via the `CEPHCTL_E2E_IMAGE`
 environment variable (e.g. to pin an immutable dated tag in CI).
 
-> A CI job that runs `make e2e` is planned but not yet added; run the suite
-> locally (or on any runner with a Docker daemon) for now.
+> A CI job runs `make e2e` in the `verify` workflow (`.github/workflows/verify.yml`,
+> job `e2e`) on every push/PR. Note that until the §11.1/§11.2 production bugs are
+> fixed, the e2e job is intentionally red (red-first: it exists to catch those
+> bugs that unit tests miss).
 
 ## Interface compatibility disclaimer
 
