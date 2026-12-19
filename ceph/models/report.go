@@ -1095,7 +1095,7 @@ func (r *Report) ToSvc() (models.ClusterReport, error) {
 		BackfillfullRatio:            r.OSDMap.BackfillfullRatio,
 		FullRatio:                    r.OSDMap.FullRatio,
 		NearfullRatio:                r.OSDMap.NearfullRatio,
-		RequireMinCompatClient:       r.OSDMap.MinCompatClient,
+		RequireMinCompatClient:       r.OSDMap.RequireMinCompatClient,
 	}, nil
 }
 

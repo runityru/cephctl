@@ -48,7 +48,7 @@ func (c *ceph) ApplyCephOSDConfigOption(ctx context.Context, key, value string) 
 	var keyArgs []string
 	switch key {
 	case "allow_crimson":
-		keyArgs = []string{"osd", "set-allow-crimson", "--yes-i-really-mean-it"}
+		keyArgs = []string{"osd", "set-allow-crimson", value, "--yes-i-really-mean-it"}
 	case "backfillfull_ratio":
 		keyArgs = []string{"osd", "set-backfillfull-ratio", value}
 	case "full_ratio":

@@ -30,6 +30,14 @@ func TestApplyCephOSDConfigOption(t *testing.T) {
 	r.NoError(err)
 }
 
+func TestApplyCephOSDConfigOptionAllowCrimsonFalse(t *testing.T) {
+	r := require.New(t)
+
+	c := New("testdata/ceph_mock_ApplyCephOSDConfigOption")
+	err := c.ApplyCephOSDConfigOption(context.Background(), "allow_crimson", "false")
+	r.NoError(err)
+}
+
 func TestApplyCephOSDConfigOptionInvalidKey(t *testing.T) {
 	r := require.New(t)
 
@@ -77,7 +85,7 @@ func TestClusterReport(t *testing.T) {
 		NearfullRatio:          0.85,
 		BackfillfullRatio:      0.9,
 		FullRatio:              0.95,
-		RequireMinCompatClient: "luminous",
+		RequireMinCompatClient: "reef",
 		OSDDaemons: []models.OSDDaemon{
 			{
 				ID:               0,
