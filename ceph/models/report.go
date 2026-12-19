@@ -29,11 +29,16 @@ type ReportMonMapMon struct {
 			Nonce int    `json:"nonce"`
 		} `json:"addrvec"`
 	} `json:"public_addrs"`
-	Addr          string  `json:"addr"`
-	PublicAddr    string  `json:"public_addr"`
-	Priority      int     `json:"priority"`
-	Weight        float64 `json:"weight"`
-	CrushLocation string  `json:"crush_location"`
+	Addr       string  `json:"addr"`
+	PublicAddr string  `json:"public_addr"`
+	Priority   int     `json:"priority"`
+	Weight     float64 `json:"weight"`
+	// CrushLocation is intentionally typed as json.RawMessage: its JSON shape
+	// differs between Ceph releases (a string on older releases, an array on
+	// newer ones such as Squid). The field is not consumed by business logic,
+	// so we keep the raw bytes verbatim to stay version-agnostic and never fail
+	// to decode the report because of this field's shape.
+	CrushLocation json.RawMessage `json:"crush_location"`
 }
 
 type ReportMonMap struct {
