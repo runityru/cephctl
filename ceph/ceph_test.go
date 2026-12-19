@@ -77,7 +77,7 @@ func TestClusterReport(t *testing.T) {
 		NearfullRatio:          0.85,
 		BackfillfullRatio:      0.9,
 		FullRatio:              0.95,
-		RequireMinCompatClient: "luminous",
+		RequireMinCompatClient: "reef",
 		OSDDaemons: []models.OSDDaemon{
 			{
 				ID:               0,

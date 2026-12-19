@@ -48,6 +48,9 @@ func (c *ceph) ApplyCephOSDConfigOption(ctx context.Context, key, value string) 
 	var keyArgs []string
 	switch key {
 	case "allow_crimson":
+		// allow_crimson is a one-way, irreversible OSDMap flag: there is no
+		// boolean positional — the value is carried by the
+		// --yes-i-really-mean-it flag itself (CephBool is non-positional).
 		keyArgs = []string{"osd", "set-allow-crimson", "--yes-i-really-mean-it"}
 	case "backfillfull_ratio":
 		keyArgs = []string{"osd", "set-backfillfull-ratio", value}

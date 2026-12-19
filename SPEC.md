@@ -41,7 +41,7 @@ and AI agents live in `AGENTS.md`.
 
 ### 2.1 Stack
 
-Go 1.25; `cobra` (CLI); `gopkg.in/yaml.v3` (declarative specs);
+Go 1.27.5; `cobra` (CLI); `gopkg.in/yaml.v3` (declarative specs);
 `sirupsen/logrus` (logging); `fatih/color` (colored output);
 `r3labs/diff/v3` (configuration diffing); `creasty/defaults` (defaults for
 CephOSDConfig); `pkg/errors` (error wrapping); `testify` (tests).
@@ -486,6 +486,56 @@ go test ./...        # run all tests (isolated; only needs the Go toolchain)
 make test            # same, via Makefile
 ```
 
+### 7.4 End-to-end tests against a real cluster (`e2e`)
+
+Beyond the isolated unit tests, the repository ships an **e2e suite** that runs
+against a **real Ceph cluster started in a Docker container**. It lives in the
+`e2e/` package of the main module (no separate `go.mod`) and is compiled only
+under the `e2e` build tag, so `go test ./...` / `make test` never see it and
+the unit-test isolation guarantee above is preserved. Run it explicitly with:
+
+```shell
+make e2e   # go test -tags e2e -count=1 ./e2e/...
+```
+
+**Approach — in-process, not a binary exec.** The tests do **not** exec the
+`cephctl` binary. Each test instead builds a `service.Service` over
+`ceph.New("docker exec <cid> ceph")` + `differ.New()` (`e2e/e2e_test.go`) and
+drives the `service.Service` API directly with typed assertions, plus the
+`commands/apply` and `commands/diff` presentation layer (`e2e/apply_test.go`).
+The container is a ready single-node `quay.io/benjamin_holmes/ceph-aio`
+mon+mgr+osd dev cluster, started and managed through
+`github.com/teran/go-docker-testsuite` v1.6.2 (declared in the root `go.mod`).
+A local Docker daemon and the `docker` CLI are required; when they are
+unavailable the suite skips locally and fails hard when `CI=1` is set.
+
+**Version matrix — centralised.** `e2e/versions.go` is the single source of
+truth for the Ceph releases under test: a `versions` slice of
+`cephVersion{Release, Version, Image, DivergentRequireMinCompat}`. It currently
+contains **Reef 18.2.8** only; extending the matrix is a one-line addition to
+the slice (one container is started per entry and the full suite runs against
+it sequentially). The image reference is overridable via `CEPHCTL_E2E_IMAGE`.
+
+**What the suite covers** (`e2e/apply_test.go`, `e2e/healthcheck_test.go`):
+
+- T1 apply `CephConfig` + idempotency (`set`/`rm`); T6 `dump` round-trip.
+- T2 apply `CephOSDConfig` across all five fields.
+- T3 `allow_crimson` toggle.
+- T4 `require_min_compat_client` read-back, cross-checked against the raw
+  `osdmap.require_min_compat_client` from `ceph report`.
+- T5 convergence (diff non-empty before apply, empty after) through the
+  presentation layer.
+- T7 enum validation (an invalid `require_min_compat_client` is rejected).
+- T8 healthcheck on a fresh cluster (stable indicators only).
+
+Because they run against a live cluster, the e2e tests catch what unit tests
+cannot: the **§11.1 / §11.2 bugs** (T3 and T2/T4 are red-first on the current
+code), **version drift** in the Ceph JSON wire format, and genuine
+**idempotency / no-drift** behavior after real `ceph` mutations.
+
+A CI job that runs `make e2e` is planned but not yet added; today the suite is
+run by a developer (or any runner with a Docker daemon).
+
 ## 8. Security Model
 
 cephctl is **not** a sandboxed or privilege-isolating tool — it is a thin
@@ -562,6 +612,11 @@ Tested against **Ceph 18.2 (Reef)** and **19.2 (Squid)**; earlier versions are
 untested and not guaranteed. The internal Go package API and the CLI (until
 1.0.x) are **not** guaranteed stable between releases; cephctl deliberately
 uses no internal packages so it can be consumed as a library.
+
+The e2e version matrix — the concrete Ceph releases actually exercised against
+a live cluster — is maintained centrally in `e2e/versions.go` and extended by
+adding a single entry to the `versions` slice (one container per entry; the
+full e2e suite runs against it). The matrix currently starts at **Reef 18.2.8**.
 
 - The one compat-sensitive command is `require_min_compat_client`, which is
   **release-bounded**: on Reef the max is `reef`; on Squid, up to `squid`.

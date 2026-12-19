@@ -133,7 +133,7 @@ func TestReportToSvc(t *testing.T) {
 				NearfullRatio:          0.85,
 				BackfillfullRatio:      0.9,
 				FullRatio:              0.95,
-				RequireMinCompatClient: "luminous",
+				RequireMinCompatClient: "reef",
 			},
 		},
 		{
@@ -187,7 +187,7 @@ func TestReportToSvc(t *testing.T) {
 				NearfullRatio:          0.85,
 				BackfillfullRatio:      0.9,
 				FullRatio:              0.95,
-				RequireMinCompatClient: "luminous",
+				RequireMinCompatClient: "reef",
 			},
 		},
 		{
@@ -271,7 +271,7 @@ func TestReportToSvc(t *testing.T) {
 				NearfullRatio:          0.85,
 				BackfillfullRatio:      0.9,
 				FullRatio:              0.95,
-				RequireMinCompatClient: "luminous",
+				RequireMinCompatClient: "reef",
 			},
 		},
 	}
@@ -437,4 +437,33 @@ func TestParseCephIPAddress(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestReportMonMapMonCrushLocationShape guards the version-differentiation bug
+// where Ceph's monmap.mons[].crush_location changed shape (a string on older
+// releases, an array on newer ones such as Squid). The DTO field is typed as
+// json.RawMessage, so both forms must decode without error.
+func TestReportMonMapMonCrushLocationShape(t *testing.T) {
+	r := require.New(t)
+
+	// Newer Ceph (e.g. Squid) emits crush_location as an array.
+	arrayForm := []byte(`{
+		"monmap": {
+			"mons": [{"rank": 0, "name": "a", "crush_location": ["host=node1", "rack=rack1"]}]
+		}
+	}`)
+	var arr Report
+	r.NoError(json.Unmarshal(arrayForm, &arr))
+	r.Len(arr.MonMap.Mons, 1)
+	r.Equal(json.RawMessage(`["host=node1", "rack=rack1"]`), arr.MonMap.Mons[0].CrushLocation)
+
+	// Historical form is a string; it must still parse.
+	stringForm := []byte(`{
+		"monmap": {
+			"mons": [{"rank": 0, "name": "a", "crush_location": "host=node1"}]
+		}
+	}`)
+	var str Report
+	r.NoError(json.Unmarshal(stringForm, &str))
+	r.Equal(json.RawMessage(`"host=node1"`), str.MonMap.Mons[0].CrushLocation)
 }
