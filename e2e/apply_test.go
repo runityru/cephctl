@@ -34,8 +34,8 @@ func testApplyCephConfig(t *testing.T, svc service.Service) {
 
 	const (
 		section = "global"
-		key     = "e2e_test_key"
-		value   = "e2e_value"
+		key     = "mon_allow_pool_delete"
+		value   = "true"
 	)
 
 	// desired = baseline + our key
@@ -273,8 +273,8 @@ func testDumpRoundTrip(t *testing.T, svc service.Service) {
 		desired["global"] = map[string]string{}
 	}
 	const (
-		key   = "e2e_roundtrip_key"
-		value = "roundtrip_value"
+		key   = "mon_allow_pool_delete"
+		value = "true"
 	)
 	desired["global"][key] = value
 
