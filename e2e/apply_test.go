@@ -5,13 +5,14 @@ package e2e
 import (
 	"context"
 	"encoding/json"
-	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 	cephapp "github.com/teran/go-docker-testsuite/applications/ceph"
 
+	"github.com/runityru/cephctl/ceph/config/spec"
 	"github.com/runityru/cephctl/ceph/config/spec/cephosdconfig"
 	applyCmd "github.com/runityru/cephctl/commands/apply"
 	diffCmd "github.com/runityru/cephctl/commands/diff"
@@ -237,7 +238,11 @@ func testConvergence(t *testing.T, svc service.Service) {
 	ctx := context.Background()
 
 	specFile := "testdata/cephosdconfig.yaml"
-	specCfg, err := cephosdconfig.New(mustRead(t, specFile))
+	descs, err := spec.NewFromDescription(specFile)
+	r.NoError(err)
+	r.Len(descs, 1)
+	r.Equal("cephosdconfig", strings.ToLower(descs[0].Kind))
+	specCfg, err := cephosdconfig.New(descs[0].Spec)
 	r.NoError(err)
 
 	p := printer.New(false)
@@ -330,12 +335,4 @@ func cloneConfig(in models.CephConfig) models.CephConfig {
 		out[section] = m
 	}
 	return out
-}
-
-// mustRead returns the contents of the named file or fails the test.
-func mustRead(t *testing.T, path string) []byte {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	return data
 }
