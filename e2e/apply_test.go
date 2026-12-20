@@ -301,6 +301,33 @@ func testDumpRoundTrip(t *testing.T, svc service.Service) {
 	r.Empty(changes)
 }
 
+// T6b: DumpOSDConfig decodes the full real `ceph report`.
+//
+// This is the explicit regression guard for the Squid 19.2.6 crush_location
+// bug: on Squid, `ceph report` emits `monmap.mons[].crush_location` as an
+// array, while the DTO field `CrushLocation` was originally typed `string`
+// (ceph/models/report.go), so json.Unmarshal panicked with
+// "cannot unmarshal array into Go struct field ... crush_location of type
+// string". svc.DumpOSDConfig -> ClusterReport -> json.Unmarshal is exactly the
+// path that blew up. If CrushLocation ever regresses to string, decoding the
+// real report here errors and this test goes RED. The NotEmpty assertion proves
+// real decode (not silent zeroing) — on a fresh Squid cluster
+// require_min_compat_client is a non-empty release name.
+func testDumpOSDConfigDecodes(t *testing.T, svc service.Service) {
+	t.Helper()
+	r := require.New(t)
+	ctx := context.Background()
+
+	cfg, err := svc.DumpOSDConfig(ctx)
+	r.NoError(err,
+		"DumpOSDConfig must decode the real ceph report; regressing CrushLocation to string makes this fail")
+
+	// Prove real decode (not silent zeroing): a fresh Squid cluster reports a
+	// non-empty require_min_compat_client release name.
+	r.NotEmpty(cfg.RequireMinCompatClient,
+		"DumpOSDConfig should surface a populated require_min_compat_client")
+}
+
 // T7: enum validation — applying an invalid require_min_compat_client must
 // fail and leave the cluster unchanged.
 //
