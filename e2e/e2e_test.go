@@ -63,6 +63,9 @@ func TestCephCluster(t *testing.T) {
 			t.Run("DumpRoundTrip", func(t *testing.T) {
 				testDumpRoundTrip(t, svc)
 			})
+			t.Run("DumpOSDConfigDecodes", func(t *testing.T) {
+				testDumpOSDConfigDecodes(t, svc)
+			})
 			t.Run("InvalidEnumRejected", func(t *testing.T) {
 				testInvalidEnumRejected(t, svc)
 			})
